@@ -71,6 +71,7 @@ function go(n, fromHash) {
   $('#cur').textContent = n + 1;
   $('#bar').style.width = ((n + 1) / N * 100) + '%';
   countUp(s);
+  if (typeof afterGo === 'function') afterGo();
   if (!fromHash) { try { history.replaceState(null, '', '#slide-' + (n + 1)); } catch (e) { try { location.hash = 'slide-' + (n + 1); } catch (_) {} } }
 }
 const next = () => go(cur + 1), prev = () => go(cur - 1);
@@ -132,7 +133,17 @@ addEventListener('resize', () => { if (ovw.classList.contains('open')) scaleThum
 
 /* keyboard */
 addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && penOn) { e.preventDefault(); undoInk(); return; }
   if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (!ovw.classList.contains('open')) {
+    if (e.key === 'p' || e.key === 'P') { setPen(!penOn); return; }
+    if (e.key === 'z' || e.key === 'Z') { setZoomMode(!zoomOn); return; }
+    if ((e.key === 'c' || e.key === 'C') && penOn) { clearInk(); return; }
+    if (e.key === '+' || e.key === '=') { zoomAt(960, 540, zoom * 1.5); return; }
+    if (e.key === '-' || e.key === '_') { zoomAt(960, 540, zoom / 1.5); return; }
+    if (e.key === '0') { resetZoom(); return; }
+    if (e.key === 'Escape' && (penOn || zoomOn || zoom > 1)) { setPen(false); setZoomMode(false); resetZoom(); return; }
+  }
   const k = e.key, open = ovw.classList.contains('open');
   if (k === 'Escape' && open) { closeOv(); return; }
   if (k === 'o' || k === 'O' || k === 'g' || k === 'G') { open ? closeOv() : openOv(); return; }
@@ -148,7 +159,7 @@ addEventListener('keydown', e => {
 let sx = null, sy = null;
 $('#vp').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 $('#vp').addEventListener('touchend', e => {
-  if (sx === null) return;
+  if (sx === null || penOn || zoom > 1) { sx = null; return; }
   const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : prev();
   sx = null;
@@ -159,6 +170,96 @@ let idleT;
 function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!ovw.classList.contains('open')) document.body.classList.add('idle'); }, 3000); }
 ['mousemove', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, wake, { passive: true }));
 wake();
+
+/* ---------- zoom ---------- */
+const zoomer = $('#zoomer'), zpill = $('#zpill');
+let zoom = 1, tx = 0, ty = 0, zoomOn = false;
+function applyZoom() {
+  zoomer.style.transform = zoom === 1 ? '' : `translate(${tx}px,${ty}px) scale(${zoom})`;
+  $('#zval').textContent = Math.round(zoom * 100) + '%';
+  zpill.classList.toggle('show', zoomOn || zoom > 1);
+  document.body.classList.toggle('zoomed', zoom > 1);
+}
+function clampPan() { tx = Math.min(0, Math.max(1920 * (1 - zoom), tx)); ty = Math.min(0, Math.max(1080 * (1 - zoom), ty)); }
+function zoomAt(px, py, z) {
+  z = Math.max(1, Math.min(4, z));
+  tx = px - (px - tx) * (z / zoom); ty = py - (py - ty) * (z / zoom); zoom = z;
+  if (zoom === 1) { tx = ty = 0; }
+  clampPan(); applyZoom();
+}
+function resetZoom() { zoom = 1; tx = ty = 0; applyZoom(); }
+function toStage(e) { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) * 1920 / r.width, (e.clientY - r.top) * 1080 / r.height]; }
+function setZoomMode(on) { zoomOn = on; if (on) setPen(false); document.body.classList.toggle('zmode', on); $('#zoomBtn').classList.toggle('act', on); applyZoom(); }
+$('#zoomBtn').addEventListener('click', () => setZoomMode(!zoomOn));
+$('#zIn').addEventListener('click', () => zoomAt(960, 540, zoom * 1.5));
+$('#zOut').addEventListener('click', () => zoomAt(960, 540, zoom / 1.5));
+$('#zReset').addEventListener('click', resetZoom);
+$('#vp').addEventListener('wheel', e => {
+  if (!(zoomOn || zoom > 1 || e.ctrlKey)) return;
+  e.preventDefault();
+  const [x, y] = toStage(e);
+  zoomAt(x, y, zoom * Math.exp(-e.deltaY * 0.0022));
+}, { passive: false });
+let drag = null;
+$('#vp').addEventListener('pointerdown', e => {
+  if (penOn || ovw.classList.contains('open') || e.target.closest('.ctrl,.pal,.zpill')) return;
+  if (!(zoomOn || zoom > 1)) return;
+  if (!e.target.closest('a,button,video,input')) e.preventDefault();
+  drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false };
+});
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  const r = stage.getBoundingClientRect(), k = 1920 / r.width;
+  const dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k;
+  if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
+  if (drag.moved && zoom > 1) { tx = drag.tx + dx; ty = drag.ty + dy; clampPan(); applyZoom(); }
+});
+addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved && zoomOn && !e.target.closest('a,button,video')) { const [x, y] = toStage(e); zoomAt(x, y, e.shiftKey || e.altKey ? zoom / 2 : zoom * 2); }
+});
+$('#vp').addEventListener('dblclick', e => { if (zoomOn || zoom > 1) resetZoom(); });
+
+/* ---------- pen (annotations, kept per slide until reload) ---------- */
+const ink = $('#ink'), ictx = ink.getContext('2d'), pal = $('#pal');
+const inkData = {};
+let penOn = false, penC = '#ff3b30', penW = 8, penHL = false, stroke = null;
+function setPen(on) { penOn = on; if (on) setZoomMode(false); document.body.classList.toggle('pen', on); $('#penBtn').classList.toggle('act', on); pal.classList.toggle('show', on); }
+function strokesOf() { return inkData[cur] || (inkData[cur] = []); }
+function paintStroke(s) {
+  const p = s.pts; if (!p.length) return;
+  ictx.save();
+  ictx.globalAlpha = s.hl ? 0.38 : 1; ictx.strokeStyle = s.c; ictx.fillStyle = s.c;
+  ictx.lineWidth = s.hl ? s.w * 3.2 : s.w; ictx.lineCap = s.hl ? 'butt' : 'round'; ictx.lineJoin = 'round';
+  if (p.length === 1) { ictx.beginPath(); ictx.arc(p[0][0], p[0][1], ictx.lineWidth / 2, 0, 6.283); ictx.fill(); ictx.restore(); return; }
+  ictx.beginPath(); ictx.moveTo(p[0][0], p[0][1]);
+  for (let i = 1; i < p.length - 1; i++) { const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2; ictx.quadraticCurveTo(p[i][0], p[i][1], mx, my); }
+  const l = p[p.length - 1]; ictx.lineTo(l[0], l[1]); ictx.stroke(); ictx.restore();
+}
+function drawInk() { ictx.clearRect(0, 0, 1920, 1080); strokesOf().forEach(paintStroke); if (stroke) paintStroke(stroke); }
+function undoInk() { strokesOf().pop(); drawInk(); }
+function clearInk() { inkData[cur] = []; drawInk(); }
+const inkPt = e => { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) * 1920 / r.width, (e.clientY - r.top) * 1080 / r.height]; };
+ink.addEventListener('pointerdown', e => {
+  if (!penOn) return;
+  e.preventDefault(); ink.setPointerCapture(e.pointerId);
+  stroke = { c: penC, w: penW, hl: penHL, pts: [inkPt(e)] }; drawInk();
+});
+ink.addEventListener('pointermove', e => {
+  if (!stroke) return;
+  (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).forEach(ev => stroke.pts.push(inkPt(ev)));
+  drawInk();
+});
+const endStroke = () => { if (!stroke) return; strokesOf().push(stroke); stroke = null; drawInk(); };
+ink.addEventListener('pointerup', endStroke); ink.addEventListener('pointercancel', endStroke);
+$('#penBtn').addEventListener('click', () => setPen(!penOn));
+$('#penOff').addEventListener('click', () => setPen(false));
+$('#inkUndo').addEventListener('click', undoInk);
+$('#inkClear').addEventListener('click', clearInk);
+$$('.pal .sw').forEach(b => b.addEventListener('click', () => { $$('.pal .sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); penC = b.dataset.c; penHL = !!b.dataset.hl; }));
+$$('.pal .sz').forEach(b => b.addEventListener('click', () => { $$('.pal .sz').forEach(x => x.classList.remove('on')); b.classList.add('on'); penW = +b.dataset.w; }));
+function afterGo() { resetZoom(); stroke = null; drawInk(); }
 
 go(fromHash(), true);
 }

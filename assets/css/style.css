@@ -231,6 +231,36 @@ a{color:inherit}
 @keyframes sheen{to{background-position:-200% 0}}
 .thx span{display:block;margin-top:8px;font-size:22px;color:var(--txt)}
 
+/* ================= ZOOM + PEN ================= */
+.zoomer{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;transition:transform .35s var(--ease)}
+body.zoomed .zoomer{will-change:transform}
+.ink{position:absolute;inset:0;width:1920px;height:1080px;z-index:30;pointer-events:none;touch-action:none}
+body.pen .ink{pointer-events:auto;cursor:crosshair}
+body.zmode #vp{cursor:zoom-in}
+body.zoomed:not(.pen) #vp{cursor:grab}
+body.zoomed.zmode:not(.pen) #vp{cursor:zoom-in}
+body.pen.idle,body.zmode.idle{cursor:auto}
+body.pen .stage,body.zmode .stage,body.zoomed .stage{user-select:none;-webkit-user-select:none}
+.ctrl .sep,.pal .sep{width:1px;height:26px;background:rgba(255,255,255,.18);margin:0 2px}
+.ctrl button.act{background:var(--sky);color:#06264f}
+.pal{position:fixed;left:50%;bottom:16px;transform:translate(-50%,20px);z-index:55;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(8,22,46,.88);backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;visibility:hidden;transition:opacity .3s,transform .3s,visibility 0s .3s}
+.pal.show{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}
+.pal button{width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center}
+.pal button:hover{background:rgba(255,255,255,.12)}
+.pal .sw::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.pal .sw.hl::before{border-radius:5px;width:24px;height:14px}
+.pal .sw.on::before{box-shadow:0 0 0 3px #fff}
+.pal .sz i{display:block;border-radius:50%;background:#fff;opacity:.55}
+.pal .sz.on i{opacity:1}
+.pal svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.zpill{position:fixed;right:18px;top:18px;z-index:55;display:flex;align-items:center;gap:4px;padding:5px 6px 5px 16px;border-radius:999px;background:rgba(8,22,46,.85);color:#fff;font-size:15px;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+.zpill.show{opacity:1;visibility:visible;transition-delay:0s}
+.zpill span{min-width:48px;font-variant-numeric:tabular-nums}
+.zpill button{height:34px;min-width:34px;padding:0 10px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;cursor:pointer}
+.zpill button:hover{background:rgba(255,255,255,.22)}
+body.pen .ctrl{bottom:76px}
+
+
 /* ---------- chrome ---------- */
 .progress{position:fixed;left:0;top:0;height:5px;width:100%;z-index:50;background:rgba(255,255,255,.08)}
 .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sky),var(--royal));transition:width .6s var(--ease)}
@@ -268,4 +298,5 @@ body.idle .brand{opacity:0}
   .curtain{display:none}
   .flow,.cv-r .orbit,.on .cv-r .phone,.on .thx b,.p2-flow .fl path,.on .hero .bars rect,.on .mini s,.on .fac i,.core img,.art4 img,.s-wel img,.on .pf .art svg,.on.s-thx .cap,.on.s-thx h2,.on .dot::after,.on .chev.mv{animation:none!important}
   .slide{transition:opacity .3s}
+  .zoomer{transition:none}
 }
