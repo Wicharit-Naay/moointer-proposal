@@ -1,0 +1,164 @@
+{
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- brand header ---------- */
+$$('.hd').forEach(h => {
+  h.innerHTML = `<svg viewBox="0 0 1920 120" class="rv l" style="--du:1.1s">
+    <polygon class="b1" points="0,0 395,0 315,120 0,120"/>
+    <polygon class="b2" points="405,0 775,0 742,50 372,50"/>
+    <polygon class="b3" points="788,0 826,0 793,50 755,50"/>
+    <polygon class="b4" points="838,0 884,0 851,50 805,50"/>
+    <polygon class="rule" points="930,84 1920,84 1920,104 917,104"/></svg>
+    <h2 class="rv f" style="--d:150">${esc(h.dataset.t)}</h2>${h.dataset.tag ? `<p class="rv f" style="--d:300">${esc(h.dataset.tag)}</p>` : ''}`;
+});
+
+/* ---------- demo video: steps follow the clip ---------- */
+const vid = $('#demo'), steps = $$('.steps button');
+const T = steps.map(b => +b.dataset.t);
+function markStep() {
+  const t = vid.currentTime; let k = 0;
+  T.forEach((s, i) => { if (t >= s - 0.05) k = i; });
+  steps.forEach((b, i) => { b.classList.toggle('act', i === k); b.classList.toggle('done', i < k); });
+  if (vid.duration) $('#vprog').style.width = (t / vid.duration * 100) + '%';
+}
+vid.addEventListener('timeupdate', markStep);
+vid.addEventListener('seeked', markStep);
+steps.forEach(b => b.addEventListener('click', () => { vid.currentTime = +b.dataset.t; vid.play().catch(() => {}); markStep(); }));
+markStep();
+const demoSlide = vid.closest('.slide');
+new MutationObserver(() => {
+  if (demoSlide.classList.contains('on')) { if (vid.paused && !reduce) vid.play().catch(() => {}); }
+  else if (!vid.paused) vid.pause();
+}).observe(demoSlide, { attributes: true, attributeFilter: ['class'] });
+
+/* ---------- count-up ---------- */
+function countUp(sec) {
+  $$('[data-count]', sec).forEach(el => {
+    const end = +el.dataset.count, suf = el.textContent.replace(/[0-9]/g, ''), st = performance.now();
+    if (reduce) { el.textContent = end + suf; return; }
+    const step = now => { const k = Math.min(1, (now - st - 900) / 1200); el.textContent = Math.round(end * (k < 0 ? 0 : 1 - Math.pow(1 - k, 3))) + suf; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+}
+
+/* ---------- deck navigation ---------- */
+const stage = $('#stage'), slides = $$('.slide', stage), N = slides.length;
+$('#tot').textContent = N;
+let cur = -1;
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.setProperty('--s', s);
+}
+addEventListener('resize', fit); fit();
+
+function go(n, fromHash) {
+  n = Math.max(0, Math.min(N - 1, n));
+  if (n === cur) return;
+  const dir = n > cur ? 'fwd' : 'back';
+  const old = slides[cur];
+  if (old) {
+    old.classList.remove('on'); old.classList.add('out', dir);
+    setTimeout(() => old.classList.remove('out', 'fwd', 'back'), 950);
+  }
+  const s = slides[n];
+  s.classList.remove('out', 'fwd', 'back');
+  void s.offsetWidth;
+  s.classList.add('on');
+  cur = n;
+  $('#cur').textContent = n + 1;
+  $('#bar').style.width = ((n + 1) / N * 100) + '%';
+  countUp(s);
+  if (!fromHash) { try { history.replaceState(null, '', '#slide-' + (n + 1)); } catch (e) { try { location.hash = 'slide-' + (n + 1); } catch (_) {} } }
+}
+const next = () => go(cur + 1), prev = () => go(cur - 1);
+$('#next').addEventListener('click', next);
+$('#prev').addEventListener('click', prev);
+
+function fromHash() {
+  const m = /^#slide-(\d+)$/.exec(location.hash);
+  return m ? +m[1] - 1 : 0;
+}
+addEventListener('hashchange', () => go(fromHash(), true));
+
+/* fullscreen */
+async function toggleFS() {
+  try {
+    if (!document.fullscreenElement) await (document.documentElement.requestFullscreen?.() || document.documentElement.webkitRequestFullscreen?.());
+    else await document.exitFullscreen();
+  } catch (e) { flash('เบราว์เซอร์นี้ไม่อนุญาตโหมดเต็มจอในหน้านี้'); }
+}
+$('#fsBtn').addEventListener('click', toggleFS);
+function flash(msg) { const h = $('#hint'); h.textContent = msg; h.style.display = 'block'; clearTimeout(flash.t); flash.t = setTimeout(() => { h.style.display = ''; h.textContent = 'หมุนจอเป็นแนวนอนเพื่อการแสดงผลที่ดีที่สุด'; }, 2600); }
+
+/* overview */
+const ovw = $('#ovw'), grid = $('#grid');
+let built = false;
+function buildOverview() {
+  grid.innerHTML = '';
+  slides.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'th'; b.type = 'button';
+    b.innerHTML = `<div class="fr"></div><p><b>${String(i + 1).padStart(2, '0')}</b>${esc(s.dataset.title || '')}</p>`;
+    const cl = s.cloneNode(true);
+    cl.classList.remove('on', 'out', 'fwd', 'back'); cl.classList.add('still');
+    cl.removeAttribute('id'); $$('[id]', cl).forEach(e => { if (!['tlg','lg','ah'].includes(e.id)) e.removeAttribute('id'); });
+    $$('canvas', cl).forEach(c => c.remove());
+    $$('a', cl).forEach(a => a.removeAttribute('href'));
+    $$('video', cl).forEach(v => { const im = document.createElement('img'); im.src = v.getAttribute('poster'); im.style.cssText = 'width:100%;height:100%;object-fit:cover'; v.replaceWith(im); });
+    b.firstElementChild.appendChild(cl);
+    b.addEventListener('click', () => { closeOv(); go(i); });
+    grid.appendChild(b);
+  });
+  built = true;
+  scaleThumbs();
+}
+function scaleThumbs() {
+  $$('.th .fr', grid).forEach(fr => { const k = fr.clientWidth / 1920; fr.firstElementChild.style.transform = `scale(${k})`; });
+}
+function openOv() {
+  if (!built) buildOverview();
+  ovw.classList.add('open'); scaleThumbs();
+  $$('.th', grid).forEach((t, i) => t.classList.toggle('cur', i === cur));
+  ($$('.th', grid)[cur] || ovw).focus({ preventScroll: false });
+  $$('.th', grid)[cur]?.scrollIntoView({ block: 'center' });
+}
+function closeOv() { ovw.classList.remove('open'); }
+$('#ovBtn').addEventListener('click', () => ovw.classList.contains('open') ? closeOv() : openOv());
+$('#ovClose').addEventListener('click', closeOv);
+addEventListener('resize', () => { if (ovw.classList.contains('open')) scaleThumbs(); });
+
+/* keyboard */
+addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const k = e.key, open = ovw.classList.contains('open');
+  if (k === 'Escape' && open) { closeOv(); return; }
+  if (k === 'o' || k === 'O' || k === 'g' || k === 'G') { open ? closeOv() : openOv(); return; }
+  if (k === 'f' || k === 'F') { toggleFS(); return; }
+  if (open) return;
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prev(); }
+  else if (k === 'Home') go(0);
+  else if (k === 'End') go(N - 1);
+});
+
+/* touch swipe */
+let sx = null, sy = null;
+$('#vp').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+$('#vp').addEventListener('touchend', e => {
+  if (sx === null) return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : prev();
+  sx = null;
+});
+
+/* idle chrome */
+let idleT;
+function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!ovw.classList.contains('open')) document.body.classList.add('idle'); }, 3000); }
+['mousemove', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, wake, { passive: true }));
+wake();
+
+go(fromHash(), true);
+}
