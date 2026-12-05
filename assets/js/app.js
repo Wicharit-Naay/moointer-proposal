@@ -15,19 +15,13 @@ $$('.hd').forEach(h => {
     <h2 class="rv f" style="--d:150">${esc(h.dataset.t)}</h2>${h.dataset.tag ? `<p class="rv f" style="--d:300">${esc(h.dataset.tag)}</p>` : ''}`;
 });
 
-/* ---------- demo video: steps follow the clip ---------- */
-const vid = $('#demo'), steps = $$('.steps button');
-const T = steps.map(b => +b.dataset.t);
-function markStep() {
-  const t = vid.currentTime; let k = 0;
-  T.forEach((s, i) => { if (t >= s - 0.05) k = i; });
-  steps.forEach((b, i) => { b.classList.toggle('act', i === k); b.classList.toggle('done', i < k); });
-  if (vid.duration) $('#vprog').style.width = (t / vid.duration * 100) + '%';
+/* ---------- demo video ---------- */
+const vid = $('#demo'), progress = $('#vprog');
+function updateVideoProgress() {
+  progress.style.width = vid.duration ? (vid.currentTime / vid.duration * 100) + '%' : '0%';
 }
-vid.addEventListener('timeupdate', markStep);
-vid.addEventListener('seeked', markStep);
-steps.forEach(b => b.addEventListener('click', () => { vid.currentTime = +b.dataset.t; vid.play().catch(() => {}); markStep(); }));
-markStep();
+vid.addEventListener('timeupdate', updateVideoProgress);
+vid.addEventListener('seeked', updateVideoProgress);
 const demoSlide = vid.closest('.slide');
 new MutationObserver(() => {
   if (demoSlide.classList.contains('on')) { if (vid.paused && !reduce) vid.play().catch(() => {}); }
